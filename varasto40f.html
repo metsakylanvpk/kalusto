@@ -1,0 +1,123 @@
+<!doctype html><html lang="fi"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>VPK • Varasto</title><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f2ef;color:#202427;font:16px/1.45 system-ui}header{background:#22262a;border-top:5px solid #d21e29;color:#fff;padding:19px 16px}
+main,header div{max-width:640px;margin:auto}main{padding:0 14px 40px}small{color:#54616a}header small{color:#eee;font-weight:650;letter-spacing:1px}
+h1{font-size:25px;margin:4px 0}h2{font-size:19px;margin:22px 0 8px}article{display:flex;align-items:center;gap:12px;background:white;padding:15px;margin:8px 0;border-radius:13px;border:1px solid #ddd}
+article div{flex:1;overflow-wrap:anywhere}article small{display:block}button,input,textarea{font:inherit;border-radius:10px;padding:12px;border:1px solid #bbc1c5}button{background:#bb1924;color:white;font-weight:650;cursor:pointer;border:none;min-width:76px}button:disabled{opacity:.5}#returns button{background:#086751}#refresh,#cancel{background:#e2e6e8;color:#202427}#refresh{float:right;padding:8px;font-size:14px}input,textarea{width:100%;margin:6px 0 14px}dialog{border:none;border-radius:16px;max-width:min(94vw,420px);width:100%;padding:22px}dialog::backdrop{background:#12191ec4}dialog h2{margin-top:0;overflow-wrap:anywhere}form footer{display:flex;gap:10px}footer button{flex:1}#message{position:sticky;top:0;background:#dbf3e7;padding:12px;border-radius:8px;font-weight:600;z-index:1}#message:empty{display:none}#message.error{background:#ffe3de;color:#8f1219}#retry{margin-bottom:14px}p{overflow-wrap:anywhere}
+</style></head>
+<body><header><div><small id="unit">METSÄKYLÄN VPK</small><h1 id="title">Varasto</h1></div></header>
+<main><p id="message" role="status">Tarkistetaan QR-koodia…</p><button hidden id="retry">Tarkista tapahtuma</button>
+<section hidden id="content"><p><small>Voit palauttaa tuotteita 60 minuutin ajan otosta samalla laitteella ja selaimella. Säilytä selaimen tiedot.</small></p>
+<small id="browser"></small><div id="returns"></div><button id="refresh">Päivitä</button><h2>Tuotteet</h2><div id="list"></div></section></main>
+<dialog><form><h2 id="item"></h2><p id="available"></p>
+<label id="amount">Määrä<input type="number" inputmode="numeric" min="1" step="1" required></label>
+<label id="notes">Lisätieto (vapaaehtoinen)<textarea maxlength="500" rows="3" placeholder="Kuka otti ja mihin tarkoitukseen?"></textarea></label>
+<footer><button id="cancel" type="button">Peruuta</button><button id="submit">Ota</button></footer></form></dialog>
+<script>
+(()=>{
+const API='https://script.google.com/macros/s/AKfycbzj-J1Wu3uJNmU9HM6VHf5iKHlaYrbHIBG38w-x7hwbjJ8XpdjGwGwODr59LCde9sML/exec';
+async function request40f(token,secret,cmd){
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),60000);
+ try{
+  const response=await fetch(API,{method:'POST',credentials:'omit',redirect:'follow',
+   headers:{'Content-Type':'text/plain;charset=UTF-8'},signal:controller.signal,
+   body:JSON.stringify({version:'40f',token,secret,cmd})});
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  if(!data || (!data.blocked && (!Array.isArray(data.products)||!Array.isArray(data.receipts))))throw Error();
+  return data;
+ }finally{clearTimeout(timeout)}
+}
+const $=s=>document.querySelector(s), dialog=$('dialog'), qty=$('input'), note=$('textarea');
+const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+let token,secret,pending,busy=false,model,offset=0,choice,storage;
+function message(t,err=false){$('#message').textContent=t;$('#message').className=err?'error':''}
+function el(parent,tag,text){const x=document.createElement(tag);x.textContent=text;parent.append(x);return x}
+function row(parent,p,r){
+ const a=el(parent,'article',''),d=el(a,'div','');
+ el(d,'strong',p.name);el(d,'div','Varastossa '+p.qty+' '+p.unit);
+ if(r)el(d,'strong','Palautettavissa '+r.left+' '+p.unit);
+ if(p.expiry)el(d,'small','Vanhenee '+p.expiry.split('-').reverse().join('.'));
+ if(r){const x=el(d,'small','');x.dataset.until=r.until}
+ const b=el(a,'button',r?'Palauta':'Ota');b.disabled=!r&&!p.qty;
+ b.onclick=()=>{
+  if(busy)return;
+  choice=r?{action:'return',receipt:r.receipt}:{action:'take',product:p.id};
+  $('#item').textContent=p.name;$('#available').textContent='Varastossa '+p.qty+' '+p.unit+(r?' · Palautettavissa '+r.left+' '+p.unit:'');
+  qty.max=r?r.left:p.qty;qty.value=r?r.left:1;note.value='';$('#notes').hidden=!!r;
+  $('#submit').textContent=r?'Palauta':'Ota';dialog.showModal();qty.select();
+ };
+}
+function tick(){
+ for(const x of document.querySelectorAll('[data-until]')){
+  const left=Math.ceil((Number(x.dataset.until)-Date.now()-offset)/1000);
+  x.textContent=left>0?'Aikaa jäljellä '+Math.floor(left/60)+' min '+left%60+' s':'Palautusaika päättyi';
+  if(left<=0)x.closest('article').querySelector('button').disabled=true;
+ }
+}
+function draw(){
+ $('#browser').textContent='Selain '+model.browser+' · TESTI 40f';
+ $('#unit').textContent='METSÄKYLÄN VPK  /  '+model.unit;$('#title').textContent=model.store;
+ const list=$('#list'),ret=$('#returns');list.replaceChildren();ret.replaceChildren();
+ if(model.receipts.length)el(ret,'h2','Omat otot');
+ for(const r of model.receipts)row(ret,model.products.find(p=>p.id===r.product),r);
+ for(const p of model.products)row(list,p);
+ if(!model.products.length)el(list,'p','Kaapissa ei ole tuotteita.');
+ tick();$('#content').hidden=false;
+}
+function failure(){
+ busy=false;$('#content').hidden=true;$('#retry').hidden=false;
+ $('#retry').textContent=pending?'Yritä samaa tapahtumaa uudelleen':'Yritä uudelleen';
+ message(pending?'Tallennusta ei voitu varmistaa. Yritä samaa tapahtumaa uudelleen.':'Tietojen haku epäonnistui.',true);
+}
+function send(){
+ if(busy)return;
+ busy=true;$('#retry').hidden=true;$('#content').inert=true;message(pending?'Tallennetaan…':'Päivitetään…');
+ request40f(token,secret,pending).then(data=>{
+  busy=false;$('#content').inert=false;
+  if(data.blocked){$('#content').hidden=true;$('#content').replaceChildren();$('#title').textContent='Pääsy estetty';message('QR-koodi ei ole voimassa tai sitä ei voitu tarkistaa.',true);token=null;return}
+  const action=pending?.action;pending=null;
+  try{localStorage.removeItem(storage)}catch{}
+  model=data;offset=data.now-Date.now();draw();
+  message(data.error||(action==='take'?'Otto tallennettu.':action?'Palautus tallennettu.':''),!!data.error);
+  window.scrollTo(0,0);
+ },failure);
+}
+$('form').onsubmit=e=>{
+ e.preventDefault();if(busy)return;
+ const cmd={...choice,qty:qty.valueAsNumber,note:note.value.trim(),request:random()};
+ dialog.close();
+ try{localStorage.setItem(storage,JSON.stringify(cmd))}catch{message('Tallennus ei onnistu. Salli selaimen paikallinen tallennus.',true);return}
+ pending=cmd;send();
+};
+$('#cancel').onclick=()=>dialog.close();$('#retry').onclick=$('#refresh').onclick=send;
+setInterval(tick,1000);
+// Säilytä vanha paikallinen tunniste. Varmista se erillisellä evästeellä.
+function browserKey(k){
+ const ok=x=>typeof x==='string' && /^[a-f0-9]{32}$/.test(x);
+ const local=localStorage.getItem(k);
+ let cookie;
+ try{cookie=document.cookie.split(/;\s*/).find(x=>x.startsWith(k+'='))?.slice(k.length+1)}catch{}
+ const value=ok(local)?local:ok(cookie)?cookie:random();
+ localStorage.setItem(k,value);
+ if(localStorage.getItem(k)!==value)throw Error('Tallennus epäonnistui');
+ try{document.cookie=k+'='+value+'; Path=/; Max-Age=7200; SameSite=Lax; Secure'}catch{}
+ return value;
+}
+(()=>{
+ if(window.top!==window.self)return message('Avaa varastosivu omassa selainikkunassa.',true);
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(API))return message('Tarkista varastosivun Apps Script -osoite.',true);
+ const params=new URLSearchParams(location.hash.slice(1));
+ if(params.getAll('cabQR').length!==1)return message('Avaa varasto kaapin QR-koodilla.',true);
+ token=params.get('cabQR');
+ try{
+  if(!/^[a-f0-9]{32}$/.test(token))return message('Virheellinen QR-koodi.',true);
+  const k='vpk40f_'+token;secret=browserKey(k);
+  storage=k+'_pending';pending=JSON.parse(localStorage.getItem(storage)||'null');
+ }catch{message('Salli selaimen paikallinen tallennus, jotta palautusoikeus säilyy.',true);return}
+ if(pending)failure();else send();
+})();
+window.addEventListener('pageshow',e=>{if(e.persisted&&token&&!pending)send()});
+})();
+</script></body></html>
