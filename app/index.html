@@ -1,0 +1,15 @@
+<!doctype html><html lang="fi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalustotarkastus</title><link rel="manifest" href="./manifest.json"><link rel="apple-touch-icon" href="./icon-180.png"><meta name="theme-color" content="#102338"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102338;color:white;font:17px/1.5 system-ui;display:grid;place-items:center;min-height:100svh;border-top:6px solid #ffca29}main{width:min(100%,480px);padding:36px 22px;text-align:center}img{border-radius:24px}h1{font-size:clamp(23px,7vw,35px);letter-spacing:-.04em;margin:4px 0 16px}b{display:block;color:#ffda69;font-size:14px;margin-top:22px}p,details{color:#d5e0ec}a{display:block;padding:16px;background:#ffca29;color:#102338;text-decoration:none;font-weight:bold;border-radius:12px;margin:26px 0}details{text-align:left;padding-top:18px;border-top:1px solid #ffffff35;font-size:15px}summary{cursor:pointer;font-weight:bold;color:white}@media(display-mode:standalone){details{display:none}}
+</style></head><body><main>
+<img width="104" height="104" src="./icon-180.png" alt="Metsäkylän VPK"><b>Klaukkalan Metsäkylän VPK</b>
+<h1>Kalustotarkastus</h1><p id="status">Avaa tarkastus VPK:n Google-tilillä.</p>
+<a href="https://script.google.com/macros/s/AKfycbx6l4QaZyMjoRhFFWvl0ntcFNmSs4HmDuyU7e3vSEZxR9EKgI9l1uApQJYpJYFBqs3uKA/exec">Avaa kalustotarkastus →</a>
+<details open><summary>Lisää tämä sivu kotinäytölle</summary><p><strong>Android · Chrome</strong><br>Valitse ⋮ → Lisää aloitusnäyttöön → Asenna tai Luo pikakuvake.</p><p><strong>iPhone ja iPad · Safari</strong><br>Valitse Jaa → Lisää Koti-valikkoon → Lisää.</p></details>
+</main><script>
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js');
+function update(){document.querySelector('#status').textContent=navigator.onLine?'Avaa tarkastus VPK:n Google-tilillä.':'Verkkoyhteys puuttuu. Yhdistä verkkoon ennen tarkastuksen avaamista.'}
+addEventListener('online',update);addEventListener('offline',update);update();
+</script></body></html>
